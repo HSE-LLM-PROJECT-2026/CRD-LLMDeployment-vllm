@@ -1,0 +1,300 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: llmdeployment-vllm-controller
+  namespace: __NAMESPACE__
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: llmdeployment-vllm-controller-cluster
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: llmdeployment-vllm-controller-cluster
+subjects:
+  - kind: ServiceAccount
+    name: llmdeployment-vllm-controller
+    namespace: __NAMESPACE__
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: llmdeployment-vllm-controller-cluster
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: llmdeployment-vllm-controller
+  namespace: __NAMESPACE__
+rules:
+  - apiGroups: ["llm.platform"]
+    resources: ["llmdeployments"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["llm.platform"]
+    resources: ["llmdeployments/status"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: ["llm.platform"]
+    resources: ["llmdeployments/finalizers"]
+    verbs: ["update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: llmdeployment-vllm-controller
+  namespace: __NAMESPACE__
+subjects:
+  - kind: ServiceAccount
+    name: llmdeployment-vllm-controller
+    namespace: __NAMESPACE__
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: llmdeployment-vllm-controller
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llmdeployment-vllm-controller
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: llmdeployment-vllm-controller
+    app.kubernetes.io/managed-by: llmdeployment-vllm
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: llmdeployment-vllm-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: llmdeployment-vllm-controller
+        app.kubernetes.io/managed-by: llmdeployment-vllm
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: llmdeployment-vllm-controller
+      containers:
+        - name: controller
+          image: __CONTROLLER_IMAGE__
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: USER
+              value: llmdeployment
+            - name: LOGNAME
+              value: llmdeployment
+            - name: WATCH_NAMESPACE
+              value: __NAMESPACE__
+            - name: EXPOSE_DEFAULT_ENABLED
+              value: "false"
+            - name: EXPOSE_DOMAIN
+              value: "hse-llm.internal"
+            - name: EXPOSE_GATEWAY_NAME
+              value: "web-gateway"
+            - name: EXPOSE_GATEWAY_NAMESPACE
+              value: "__NAMESPACE__"
+            - name: EXPOSE_PATH_PREFIX
+              value: "/"
+            - name: LOG_TO_FILE
+              value: "true"
+            - name: LOG_FILE_PATH
+              value: /tmp/llmdeployment-vllm-controller.log
+            - name: LOG_FILE_MAX_BYTES
+              value: "10485760"
+            - name: LOG_FILE_BACKUP_COUNT
+              value: "3"
+            - name: STATUS_SYNC_INTERVAL_SECONDS
+              value: "20"
+            - name: CLUSTER_STABILIZATION_GRACE_SECONDS
+              value: "300"
+            - name: DIAGNOSTIC_POD_CLEANUP_ENABLED
+              value: "true"
+            - name: DIAGNOSTIC_POD_CLEANUP_GRACE_SECONDS
+              value: "300"
+            - name: DIAGNOSTIC_POD_NAME_PREFIXES
+              value: "cpu-info-,gpu-info-,netcheck-"
+            - name: ADMISSION_ERROR_REASONS
+              value: "UnexpectedAdmissionError,OutOfcpu,OutOfmemory,OutOfMemory"
+            - name: ILLEGAL_INSTRUCTION_EXIT_CODE
+              value: "132"
+            - name: ILLEGAL_INSTRUCTION_CIRCUIT_BREAKER_THRESHOLD
+              value: "3"
+            - name: ILLEGAL_INSTRUCTION_WINDOW_SECONDS
+              value: "300"
+            - name: RUNTIME_RESTART_EXIT_CODES
+              value: "137"
+            - name: RUNTIME_RESTART_CIRCUIT_BREAKER_THRESHOLD
+              value: "8"
+            - name: RUNTIME_RESTART_WINDOW_SECONDS
+              value: "900"
+            - name: RUNTIME_RESTART_MIN_POD_AGE_SECONDS
+              value: "120"
+            - name: AUTO_RECOVERY_ENABLED
+              value: "true"
+            - name: AUTO_RECOVERY_INITIAL_BACKOFF_SECONDS
+              value: "90"
+            - name: AUTO_RECOVERY_MAX_BACKOFF_SECONDS
+              value: "900"
+            - name: MAX_MODEL_LEN_CIRCUIT_BREAKER_THRESHOLD
+              value: "1"
+            - name: MAX_MODEL_LEN_WINDOW_SECONDS
+              value: "1800"
+            - name: MAX_MODEL_LEN_HARD_LIMIT
+              value: "8192"
+            - name: MODEL_MAX_MODEL_LEN_OVERRIDES
+              value: "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B=4096,tiiuae/Falcon3-1B-Base=4096,tiiuae/Falcon3-1B-Instruct=4096,tiiuae/Falcon3-3B-Base=4096,tiiuae/Falcon3-3B-Instruct=4096,HuggingFaceTB/SmolLM-135M=4096,HuggingFaceTB/SmolLM-360M=4096,HuggingFaceTB/SmolLM2-135M-Instruct=4096,HuggingFaceTB/SmolLM2-360M-Instruct=4096,google/gemma-3-1b-it=4096,google/gemma-2-2b-it=4096,google/gemma-3-4b-it=4096,Qwen/QwQ-0.5B=4096,Qwen/Qwen2-0.5B=4096,Qwen/Qwen2-0.5B-Instruct=4096,Qwen/Qwen2.5-0.5B=4096,Qwen/Qwen2.5-0.5B-Instruct=4096,Qwen/Qwen2.5-Coder-0.5B-Instruct=4096,Qwen/Qwen3-0.6B=4096,Qwen/Qwen2.5-1.5B-Instruct=4096,Qwen/Qwen3-1.7B=4096,Qwen/Qwen2.5-3B-Instruct=4096,HuggingFaceTB/SmolVLM-256M-Instruct=8192,HuggingFaceTB/SmolVLM-500M-Instruct=4096,HuggingFaceTB/SmolVLM2-2.2B-Instruct=8192,vikhyatk/moondream2=4096,OpenGVLab/InternVL2-1B=4096,OpenGVLab/InternVL2-2B=4096,Qwen/Qwen2.5-VL-3B-Instruct=4096,microsoft/Phi-3.5-vision-instruct=2048"
+            - name: MODEL_GPU_MEMORY_REQUEST_OVERRIDES
+              value: "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B=4Gi,tiiuae/Falcon3-1B-Base=4Gi,tiiuae/Falcon3-1B-Instruct=4Gi,tiiuae/Falcon3-3B-Base=7Gi,tiiuae/Falcon3-3B-Instruct=7Gi,HuggingFaceTB/SmolLM-135M=4Gi,HuggingFaceTB/SmolLM-360M=6Gi,HuggingFaceTB/SmolLM2-135M-Instruct=4Gi,HuggingFaceTB/SmolLM2-360M-Instruct=6Gi,google/gemma-3-1b-it=4Gi,google/gemma-2-2b-it=6Gi,google/gemma-3-4b-it=7Gi,Qwen/QwQ-0.5B=4Gi,Qwen/Qwen2-0.5B=6Gi,Qwen/Qwen2-0.5B-Instruct=6Gi,Qwen/Qwen2.5-0.5B=6Gi,Qwen/Qwen2.5-0.5B-Instruct=6Gi,Qwen/Qwen2.5-Coder-0.5B-Instruct=6Gi,Qwen/Qwen3-0.6B=6Gi,Qwen/Qwen2.5-1.5B-Instruct=4Gi,Qwen/Qwen3-1.7B=4Gi,Qwen/Qwen2.5-3B-Instruct=7Gi,HuggingFaceTB/SmolVLM-256M-Instruct=4Gi,HuggingFaceTB/SmolVLM-500M-Instruct=5Gi,HuggingFaceTB/SmolVLM2-2.2B-Instruct=6Gi,vikhyatk/moondream2=4Gi,OpenGVLab/InternVL2-1B=5Gi,OpenGVLab/InternVL2-2B=6Gi,Qwen/Qwen2.5-VL-3B-Instruct=6Gi,microsoft/Phi-3.5-vision-instruct=6Gi"
+            - name: MODEL_CPU_MEMORY_REQUEST_OVERRIDES
+              value: "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B=4Gi,tiiuae/Falcon3-1B-Base=4Gi,tiiuae/Falcon3-1B-Instruct=4Gi,tiiuae/Falcon3-3B-Base=7Gi,tiiuae/Falcon3-3B-Instruct=7Gi,HuggingFaceTB/SmolLM-135M=4Gi,HuggingFaceTB/SmolLM-360M=6Gi,HuggingFaceTB/SmolLM2-135M-Instruct=4Gi,HuggingFaceTB/SmolLM2-360M-Instruct=6Gi,google/gemma-3-1b-it=4Gi,google/gemma-2-2b-it=6Gi,google/gemma-3-4b-it=7Gi,Qwen/QwQ-0.5B=4Gi,Qwen/Qwen2-0.5B=6Gi,Qwen/Qwen2-0.5B-Instruct=6Gi,Qwen/Qwen2.5-0.5B=6Gi,Qwen/Qwen2.5-0.5B-Instruct=6Gi,Qwen/Qwen2.5-Coder-0.5B-Instruct=6Gi,Qwen/Qwen3-0.6B=6Gi,Qwen/Qwen2.5-1.5B-Instruct=4Gi,Qwen/Qwen3-1.7B=4Gi,Qwen/Qwen2.5-3B-Instruct=7Gi,HuggingFaceTB/SmolVLM-256M-Instruct=4Gi,HuggingFaceTB/SmolVLM-500M-Instruct=5Gi,HuggingFaceTB/SmolVLM2-2.2B-Instruct=6Gi,vikhyatk/moondream2=4Gi,OpenGVLab/InternVL2-1B=5Gi,OpenGVLab/InternVL2-2B=6Gi,Qwen/Qwen2.5-VL-3B-Instruct=6Gi,microsoft/Phi-3.5-vision-instruct=6Gi"
+            - name: HF_TOKEN_SECRET_NAME
+              value: "__HF_TOKEN_SECRET_NAME__"
+            - name: HF_TOKEN_SECRET_KEY
+              value: "__HF_TOKEN_SECRET_KEY__"
+            - name: MEMORY_REQUEST
+              value: "6Gi"
+            - name: MEMORY_LIMIT
+              value: "6Gi"
+            - name: GPU_MEMORY_REQUEST
+              value: "6Gi"
+            - name: GPU_MEMORY_LIMIT
+              value: "6Gi"
+            - name: CPU_MEMORY_REQUEST
+              value: "6Gi"
+            - name: CPU_MEMORY_LIMIT
+              value: "6Gi"
+            - name: MAX_CPU_PER_CONTAINER_MILLICORES
+              value: "8000"
+            - name: VLLM_CPU_KVCACHE_SPACE
+              value: "1"
+            - name: STARTUP_PROBE_PERIOD_SECONDS
+              value: "10"
+            - name: STARTUP_PROBE_FAILURE_THRESHOLD
+              value: "180"
+            - name: STARTUP_PROBE_TIMEOUT_SECONDS
+              value: "2"
+            - name: TERMINAL_POD_CLEANUP_GRACE_SECONDS
+              value: "90"
+            - name: STATUS_UNKNOWN_POD_CLEANUP_GRACE_SECONDS
+              value: "120"
+            - name: CPU_FEATURE_LABEL_PREFIX
+              value: "feature.node.kubernetes.io/cpu-cpuid."
+            - name: CPU_REQUIRED_FEATURES_DEFAULT
+              value: "avx2"
+            - name: CPU_REQUIRED_FEATURES_OVERRIDES
+              value: ""
+            - name: GPU_COMPUTE_MAJOR_LABEL
+              value: "nvidia.com/gpu.compute.major"
+            - name: GPU_COMPUTE_MINOR_LABEL
+              value: "nvidia.com/gpu.compute.minor"
+            - name: GPU_MIN_COMPUTE_CAPABILITY_DEFAULT
+              value: "7.0"
+            - name: GPU_MIN_COMPUTE_CAPABILITY_OVERRIDES
+              value: ""
+            - name: MODEL_CACHE_PVC_NAME
+              value: "vllm-model-cache"
+            - name: MODEL_CACHE_VOLUME_NAME
+              value: "model-cache"
+            - name: MODEL_CACHE_MOUNT_PATH
+              value: "/model-cache"
+            - name: MODEL_CACHE_NODE_NAME
+              value: "gpu-worker-v100"
+            - name: MODEL_CACHE_GPU_ONLY
+              value: "true"
+            - name: MINIO_MODEL_CACHE_ENABLED
+              value: "true"
+            - name: MINIO_MODEL_CACHE_ENDPOINT
+              value: "minio-model-cache:9000"
+            - name: MINIO_MODEL_CACHE_BUCKET
+              value: "llm-model-cache"
+            - name: MINIO_MODEL_CACHE_PREFIX
+              value: "hf-cache"
+            - name: MINIO_MODEL_CACHE_USE_TLS
+              value: "false"
+            - name: MINIO_MODEL_CACHE_PREFETCH_IMAGE
+              value: "quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z"
+            - name: MINIO_MODEL_CACHE_STRICT
+              value: "false"
+            - name: MINIO_MODEL_CACHE_ACCESS_KEY_SECRET_NAME
+              value: "minio-model-cache-credentials"
+            - name: MINIO_MODEL_CACHE_ACCESS_KEY_SECRET_KEY
+              value: "accesskey"
+            - name: MINIO_MODEL_CACHE_SECRET_KEY_SECRET_NAME
+              value: "minio-model-cache-credentials"
+            - name: MINIO_MODEL_CACHE_SECRET_KEY_SECRET_KEY
+              value: "secretkey"
+            - name: METRICS_PORT
+              value: "9090"
+          ports:
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llmdeployment-vllm-controller-metrics
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: llmdeployment-vllm-controller
+    app.kubernetes.io/managed-by: llmdeployment-vllm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: llmdeployment-vllm-controller
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+      protocol: TCP

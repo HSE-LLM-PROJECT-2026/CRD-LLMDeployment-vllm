@@ -1,0 +1,32 @@
+apiVersion: llm.platform/v1alpha1
+kind: LLMDeployment
+metadata:
+  name: smollm2-135m-cpu-cluster-1
+  namespace: hse-llm-project
+  labels:
+    team: ai-platform
+    product: llm-lifecycle
+spec:
+  modelName: HuggingFaceTB/SmolLM2-135M-Instruct
+  modelVersion: "main"
+  clusterId: cpu-cluster-1
+  replicas: 1
+  nodeName: worker-1
+  scalingPolicyRef:
+    name: smollm2-135m-cpu-scaling
+    namespace: hse-llm-project
+  sloConfigRef:
+    name: smollm2-135m-cpu-slo
+    namespace: hse-llm-project
+  expose:
+    enabled: true
+    hostname: smollm2-cpu.llm.hse-llm.internal
+    gatewayName: web-gateway
+    gatewayNamespace: hse-llm-project
+    pathPrefix: /
+  inference:
+    accelerator: cpu
+    maxTokens: 1024
+    dtype: float32
+    cpuRequest: 2000m
+    cpuLimit: 4000m

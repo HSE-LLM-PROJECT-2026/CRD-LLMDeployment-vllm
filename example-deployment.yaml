@@ -1,0 +1,31 @@
+apiVersion: llm.platform/v1alpha1
+kind: LLMDeployment
+metadata:
+  name: qwen2-5-0-5b-gpu-cluster-1
+  namespace: hse-llm-project
+  labels:
+    team: ai-platform
+    product: llm-lifecycle
+spec:
+  modelName: Qwen/Qwen2.5-0.5B-Instruct
+  modelVersion: "main"
+  clusterId: gpu-cluster-1
+  replicas: 1
+  nodeName: gpu-worker-v100
+  scalingPolicyRef:
+    name: qwen2-5-0-5b-scaling
+    namespace: hse-llm-project
+  sloConfigRef:
+    name: qwen2-5-0-5b-slo
+    namespace: hse-llm-project
+  expose:
+    enabled: true
+    hostname: qwen-05b.llm.hse-llm.internal
+    gatewayName: web-gateway
+    gatewayNamespace: hse-llm-project
+    pathPrefix: /
+  inference:
+    accelerator: gpu
+    maxTokens: 1024
+    gpuMemoryUtilization: 0.9
+    dtype: float16

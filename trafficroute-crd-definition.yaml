@@ -1,0 +1,76 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: trafficroutes.llm.platform
+spec:
+  group: llm.platform
+  scope: Namespaced
+  names:
+    plural: trafficroutes
+    singular: trafficroute
+    kind: TrafficRoute
+    shortNames:
+      - troute
+      - llmroute
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: Alias
+          type: string
+          jsonPath: .spec.alias
+        - name: Weights
+          type: string
+          jsonPath: .spec.backends[*].weight
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required:
+            - spec
+          properties:
+            spec:
+              type: object
+              required:
+                - alias
+                - backends
+              properties:
+                alias:
+                  type: string
+                  minLength: 1
+                  maxLength: 63
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                  description: Logical model name used by clients.
+                backends:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  items:
+                    type: object
+                    required:
+                      - deploymentId
+                      - namespace
+                      - name
+                      - weight
+                    properties:
+                      deploymentId:
+                        type: string
+                        minLength: 1
+                        description: Kubernetes UID or platform id of the LLMDeployment.
+                      namespace:
+                        type: string
+                        minLength: 1
+                      name:
+                        type: string
+                        minLength: 1
+                        description: Referenced LLMDeployment metadata.name.
+                      weight:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true

@@ -1,0 +1,31 @@
+apiVersion: llm.platform/v1alpha1
+kind: LLMDeployment
+metadata:
+  name: smollm2-135m-gpu-cluster-1
+  namespace: hse-llm-project
+  labels:
+    team: ai-platform
+    product: llm-lifecycle
+spec:
+  modelName: HuggingFaceTB/SmolLM2-135M-Instruct
+  modelVersion: "main"
+  clusterId: gpu-cluster-1
+  replicas: 1
+  nodeName: gpu-worker-v100
+  scalingPolicyRef:
+    name: smollm2-135m-scaling
+    namespace: hse-llm-project
+  sloConfigRef:
+    name: smollm2-135m-slo
+    namespace: hse-llm-project
+  expose:
+    enabled: true
+    hostname: smollm2-gpu.llm.hse-llm.internal
+    gatewayName: web-gateway
+    gatewayNamespace: hse-llm-project
+    pathPrefix: /
+  inference:
+    accelerator: gpu
+    maxTokens: 1024
+    gpuMemoryUtilization: 0.9
+    dtype: float16

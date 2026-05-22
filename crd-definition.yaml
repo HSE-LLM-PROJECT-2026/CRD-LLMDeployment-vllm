@@ -1,0 +1,206 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: llmdeployments.llm.platform
+spec:
+  group: llm.platform
+  scope: Namespaced
+  names:
+    plural: llmdeployments
+    singular: llmdeployment
+    kind: LLMDeployment
+    shortNames:
+      - llmd
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Model
+          type: string
+          jsonPath: .spec.modelName
+        - name: Version
+          type: string
+          jsonPath: .spec.modelVersion
+        - name: Cluster
+          type: string
+          jsonPath: .spec.clusterId
+        - name: Replicas
+          type: integer
+          jsonPath: .spec.replicas
+        - name: Ready
+          type: integer
+          jsonPath: .status.readyReplicas
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Accel
+          type: string
+          jsonPath: .spec.inference.accelerator
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - modelName
+                - modelVersion
+                - clusterId
+                - replicas
+                - inference
+              properties:
+                modelName:
+                  type: string
+                  minLength: 1
+                modelVersion:
+                  type: string
+                  minLength: 1
+                clusterId:
+                  type: string
+                  minLength: 1
+                replicas:
+                  type: integer
+                  minimum: 1
+                nodeName:
+                  type: string
+                  minLength: 1
+                  description: "Manual target node name for pod scheduling"
+                nodeSelector:
+                  type: object
+                  description: "Manual node selector labels for pod scheduling"
+                  minProperties: 1
+                  additionalProperties:
+                    type: string
+                expose:
+                  type: object
+                  description: "Optional network exposure via Gateway API HTTPRoute"
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: false
+                      description: "When true, controller creates/updates HTTPRoute for this LLM service"
+                    hostname:
+                      type: string
+                      minLength: 1
+                      description: "DNS hostname for route, e.g. model-1.llm.hse-llm.internal"
+                    gatewayName:
+                      type: string
+                      minLength: 1
+                      description: "Gateway name (default from controller env EXPOSE_GATEWAY_NAME)"
+                    gatewayNamespace:
+                      type: string
+                      minLength: 1
+                      description: "Gateway namespace (default CR namespace or EXPOSE_GATEWAY_NAMESPACE)"
+                    pathPrefix:
+                      type: string
+                      minLength: 1
+                      description: "Path prefix for HTTPRoute match, default '/'"
+                scalingPolicyRef:
+                  type: object
+                  required:
+                    - name
+                    - namespace
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                    namespace:
+                      type: string
+                      minLength: 1
+                scalingPolicy:
+                  type: object
+                  description: "Optional autoscaling policy persisted in CR spec for observability and redeploy compatibility."
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: false
+                    minReplicas:
+                      type: integer
+                      minimum: 1
+                    maxReplicas:
+                      type: integer
+                      minimum: 1
+                    metric:
+                      type: string
+                      enum:
+                        - queue_length
+                        - kv_cache_utilization
+                        - tokens_per_second
+                    targetValue:
+                      type: number
+                      format: float
+                      minimum: 0.0001
+                    cooldownSeconds:
+                      type: integer
+                      minimum: 10
+                sloConfigRef:
+                  type: object
+                  required:
+                    - name
+                    - namespace
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                    namespace:
+                      type: string
+                      minLength: 1
+                inference:
+                  type: object
+                  required:
+                    - maxTokens
+                    - dtype
+                  properties:
+                    accelerator:
+                      type: string
+                      description: "Inference backend mode: gpu or cpu"
+                      default: gpu
+                      enum:
+                        - gpu
+                        - cpu
+                    maxTokens:
+                      type: integer
+                      minimum: 1
+                      maximum: 8192
+                      description: "Mapped to vLLM --max-model-len."
+                    gpuMemoryUtilization:
+                      type: number
+                      format: float
+                      description: "Used only for GPU mode. Ignored for CPU mode."
+                      minimum: 0
+                      maximum: 1
+                    memoryRequest:
+                      type: string
+                      minLength: 1
+                      description: "Optional memory request override (for both request/limit) for this deployment, e.g. 4Gi."
+                    memoryLimit:
+                      type: string
+                      minLength: 1
+                      description: "Optional memory limit override. If omitted while memoryRequest is set, controller uses memoryRequest for both."
+                    cpuRequest:
+                      type: string
+                      minLength: 1
+                      description: "Optional CPU request override for this deployment (e.g. 500m, 2). If cpuLimit is omitted, controller uses cpuRequest for both. Max allowed per container: 8 CPU."
+                    cpuLimit:
+                      type: string
+                      minLength: 1
+                      description: "Optional CPU limit override for this deployment (e.g. 1000m, 4). Must be >= cpuRequest. Max allowed per container: 8 CPU."
+                    dtype:
+                      type: string
+                      minLength: 1
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                readyReplicas:
+                  type: integer
+                  minimum: 0
+                message:
+                  type: string
