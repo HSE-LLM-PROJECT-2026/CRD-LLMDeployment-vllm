@@ -1,7 +1,5 @@
 # CRD LLMDeployment vLLM
 
-[HSE-LLM-PROJECT-2026/CRD-LLMDeployment-vllm](https://github.com/HSE-LLM-PROJECT-2026/CRD-LLMDeployment-vllm)
-
 ## Описание
 
 Kubernetes operator на `kopf` и CRD-ресурсы для запуска LLM-сервисов в runtime-кластерах. Через `LLMDeployment` описывается модель и параметры запуска, через `TrafficRoute` — логический маршрут и распределение трафика.
